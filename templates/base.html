@@ -1,45 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}College Notes{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+<footer style="background: white; color: #222; text-align: center; padding: 25px; margin-top: 30px; border-top: 1px solid #ddd;">
 
-<nav class="navbar">
-    <a href="/" class="logo">📚 College Notes</a>
+    <h3>📚 College Notes</h3>
 
-    <div class="nav-links">
-        <a href="/">Home</a>
+    <p>Website Owner: Shivarudrappa S</p>
 
-        {% if current_user.is_authenticated %}
-            <a href="/upload">Upload Notes</a>
-            <a href="/my-uploads">My Uploads</a>
-            <a href="/logout">Logout</a>
-        {% else %}
-            <a href="/login">Login</a>
-            <a href="/register">Register</a>
-        {% endif %}
-    </div>
-</nav>
+    <p>BCA Student</p>
 
-<main class="container">
+    <p>
+        YouTube:
+        <a href="https://www.youtube.com/@trolls_adda01" target="_blank">
+            @trolls_adda01
+        </a>
+    </p>
 
-    {% with messages = get_flashed_messages() %}
-        {% for message in messages %}
-            <div class="message">{{ message }}</div>
-        {% endfor %}
-    {% endwith %}
+    <p>
+        Instagram:
+        <a href="https://www.instagram.com/mr_white_devil0001/" target="_blank">
+            @mr_white_devil0001
+        </a>
+    </p>
 
-    {% block content %}{% endblock %}
+    <p>All Rights Reserved.</p>
 
-</main>
-
-<footer>
-    <p>© 2026 College Notes | Share Knowledge 📚</p>
 </footer>
-
-</body>
-</html>
