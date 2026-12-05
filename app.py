@@ -349,6 +349,7 @@ def ai_chat():
 
         else:
             try:
+                response = None
                 api_key = os.environ.get("GEMINI_API_KEY")
 
                 if not api_key:
@@ -379,10 +380,13 @@ def ai_chat():
 
                 answer = response.json()["candidates"][0]["content"]["parts"][0]["text"]
 
-            except requests.RequestException:
-                flash(
-                    "AI service is unavailable. Please check Ollama."
-                )
+            except requests.RequestException as e:
+                print("Gemini API Error:", str(e))
+
+                if response is not None:
+                    print("Gemini Response:", response.status_code, response.text[:1000])
+
+                flash("Gemini service is unavailable. Check Render logs.")
 
             except ValueError:
                 flash("Invalid response received from AI service.")
