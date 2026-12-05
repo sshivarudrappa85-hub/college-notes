@@ -2,7 +2,10 @@
 import os
 import sqlite3
 import uuid
+import requests
+
 from pathlib import Path
+from dotenv import load_dotenv
 
 from flask import (
     Flask, render_template, request, redirect,
@@ -15,9 +18,11 @@ from flask_login import (
 )
 
 from flask_wtf.csrf import CSRFProtect
+
 from werkzeug.security import (
     generate_password_hash, check_password_hash
 )
+
 from werkzeug.utils import secure_filename
 
 
@@ -31,16 +36,16 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 # Flask configuration
+load_dotenv()
 app = Flask(__name__)
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 
 if not app.config["SECRET_KEY"]:
-    raise RuntimeError(
-        "SECRET_KEY environment variable is required"
-    )
+    raise RuntimeError("SECRET_KEY environment variable is required")
 
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
 
 # Security
 csrf = CSRFProtect(app)
@@ -145,28 +150,18 @@ def register():
 
     if request.method == "POST":
 
-        username = request.form.get(
-            "username", ""
-        ).strip()
-
-        email = request.form.get(
-            "email", ""
-        ).strip().lower()
-
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
         if not username or not email or len(password) < 8:
-
             flash(
                 "Enter all details. Password must be at least 8 characters."
             )
-
             return redirect(url_for("register"))
 
         try:
-
             with get_db() as db:
-
                 db.execute("""
                     INSERT INTO users
                     (username, email, password)
@@ -178,11 +173,9 @@ def register():
                 ))
 
             flash("Registration successful. Please login.")
-
             return redirect(url_for("login"))
 
         except sqlite3.IntegrityError:
-
             flash("Username or email already exists.")
 
     return render_template("register.html")
@@ -194,22 +187,16 @@ def login():
 
     if request.method == "POST":
 
-        email = request.form.get(
-            "email", ""
-        ).strip().lower()
-
+        email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
         with get_db() as db:
-
             user = db.execute(
                 "SELECT * FROM users WHERE email = ?",
                 (email,)
             ).fetchone()
 
-        if user and check_password_hash(
-            user["password"], password
-        ):
+        if user and check_password_hash(user["password"], password):
 
             login_user(
                 User(
@@ -233,36 +220,29 @@ def upload():
 
     if request.method == "POST":
 
-        title = request.form.get(
-            "title", ""
-        ).strip()
-
-        subject = request.form.get(
-            "subject", ""
-        ).strip()
-
+        title = request.form.get("title", "").strip()
+        subject = request.form.get("subject", "").strip()
         file = request.files.get("file")
 
         if not title or not subject or not file or not file.filename:
-
             flash("Please fill all fields and select a PDF.")
-
             return redirect(url_for("upload"))
 
         if not file.filename.lower().endswith(".pdf"):
-
             flash("Only PDF files are allowed.")
-
             return redirect(url_for("upload"))
 
         safe_name = secure_filename(file.filename)
+
+        if not safe_name:
+            flash("Invalid filename.")
+            return redirect(url_for("upload"))
 
         stored_name = f"{uuid.uuid4().hex}_{safe_name}"
 
         file.save(UPLOAD_DIR / stored_name)
 
         with get_db() as db:
-
             db.execute("""
                 INSERT INTO notes
                 (title, subject, filename, user_id)
@@ -275,7 +255,6 @@ def upload():
             ))
 
         flash("Notes uploaded successfully!")
-
         return redirect(url_for("index"))
 
     return render_template("upload.html")
@@ -286,7 +265,6 @@ def upload():
 def download(note_id):
 
     with get_db() as db:
-
         note = db.execute(
             "SELECT * FROM notes WHERE id = ?",
             (note_id,)
@@ -308,15 +286,11 @@ def download(note_id):
 def my_uploads():
 
     with get_db() as db:
-
-        notes = db.execute(
-            """
+        notes = db.execute("""
             SELECT * FROM notes
             WHERE user_id = ?
             ORDER BY id DESC
-            """,
-            (current_user.id,)
-        ).fetchall()
+        """, (current_user.id,)).fetchall()
 
     return render_template(
         "my_uploads.html",
@@ -330,14 +304,13 @@ def my_uploads():
 def delete_note(note_id):
 
     with get_db() as db:
-
-        note = db.execute(
-            """
+        note = db.execute("""
             SELECT * FROM notes
             WHERE id = ? AND user_id = ?
-            """,
-            (note_id, current_user.id)
-        ).fetchone()
+        """, (
+            note_id,
+            current_user.id
+        )).fetchone()
 
         if not note:
             abort(404)
@@ -355,6 +328,69 @@ def delete_note(note_id):
     flash("Note deleted successfully.")
 
     return redirect(url_for("my_uploads"))
+
+
+# AI Assistant - Ollama Local AI
+@app.route("/ai-chat", methods=["GET", "POST"])
+@login_required
+def ai_chat():
+
+    answer = None
+
+    if request.method == "POST":
+
+        question = request.form.get("question", "").strip()
+
+        if not question:
+            flash("Please enter a question.")
+
+        elif len(question) > 2000:
+            flash("Question is too long. Maximum 2000 characters.")
+
+        else:
+            try:
+                api_key = os.environ.get("GEMINI_API_KEY")
+
+                if not api_key:
+                    raise requests.RequestException(
+                        "Gemini API key is missing."
+                    )
+
+                response = requests.post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                    headers={
+                        "x-goog-api-key": api_key,
+                        "Content-Type": "application/json"
+                    },
+                    json={
+                        "contents": [{
+                            "parts": [{
+                                "text": (
+                                    "Answer in clear, simple English.\n\n"
+                                    + question
+                                )
+                            }]
+                        }]
+                    },
+                    timeout=60
+                )
+
+                response.raise_for_status()
+
+                answer = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+            except requests.RequestException:
+                flash(
+                    "AI service is unavailable. Please check Ollama."
+                )
+
+            except ValueError:
+                flash("Invalid response received from AI service.")
+
+    return render_template(
+        "ai_chat.html",
+        answer=answer
+    )
 
 
 # Logout

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}AI Assistant - College Notes{% endblock %}
+
+{% block content %}
+<div class="form-card">
+    <h2>🤖 College Notes AI Assistant</h2>
+    <p>Ask questions and get AI-powered answers.</p>
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <textarea
+            name="question"
+            placeholder="Ask anything..."
+            required
+            rows="4"></textarea>
+
+        <button type="submit">Ask AI</button>
+    </form>
+
+    {% if answer %}
+    <div class="message">
+        <h3>AI Answer:</h3>
+        <p style="white-space: pre-wrap;">{{ answer }}</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -4,3 +4,4 @@ __pycache__/
 .env
 instance/
 uploads/
+app.py.backup
