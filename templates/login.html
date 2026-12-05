@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}Login - College Notes{% endblock %}
+
+{% block content %}
+
+<div class="form-card">
+
+    <h2>Student Login 🔐</h2>
+
+    <form method="POST">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <input type="email"
+               name="email"
+               placeholder="Enter Email"
+               required>
+
+        <input type="password"
+               name="password"
+               placeholder="Enter Password"
+               required>
+
+        <button type="submit">Login</button>
+
+    </form>
+
+    <p>New student?
+        <a href="/register">Register</a>
+    </p>
+
+</div>
+
+{% endblock %}

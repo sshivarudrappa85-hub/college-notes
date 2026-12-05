@@ -1,0 +1,386 @@
+
+import os
+import sqlite3
+import uuid
+from pathlib import Path
+
+from flask import (
+    Flask, render_template, request, redirect,
+    url_for, flash, send_from_directory, abort
+)
+
+from flask_login import (
+    LoginManager, UserMixin, login_user,
+    login_required, logout_user, current_user
+)
+
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.security import (
+    generate_password_hash, check_password_hash
+)
+from werkzeug.utils import secure_filename
+
+
+# Project folders
+BASE_DIR = Path(__file__).resolve().parent
+INSTANCE_DIR = BASE_DIR / "instance"
+UPLOAD_DIR = BASE_DIR / "uploads"
+
+INSTANCE_DIR.mkdir(exist_ok=True)
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+
+# Flask configuration
+app = Flask(__name__)
+
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+
+if not app.config["SECRET_KEY"]:
+    raise RuntimeError(
+        "SECRET_KEY environment variable is required"
+    )
+
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
+# Security
+csrf = CSRFProtect(app)
+
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = "login"
+
+DATABASE = INSTANCE_DIR / "college_notes.db"
+
+
+# Database connection
+def get_db():
+    db = sqlite3.connect(DATABASE)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+# Create database tables
+def init_db():
+    with get_db() as db:
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            )
+        """)
+
+
+# User model
+class User(UserMixin):
+
+    def __init__(self, user_id, username, email):
+        self.id = user_id
+        self.username = username
+        self.email = email
+
+
+# Load logged-in user
+@login_manager.user_loader
+def load_user(user_id):
+
+    with get_db() as db:
+        user = db.execute(
+            "SELECT * FROM users WHERE id = ?",
+            (user_id,)
+        ).fetchone()
+
+    if user:
+        return User(
+            user["id"],
+            user["username"],
+            user["email"]
+        )
+
+    return None
+
+
+# Homepage
+@app.route("/")
+def index():
+
+    search = request.args.get("q", "").strip()
+
+    with get_db() as db:
+        notes = db.execute("""
+            SELECT notes.*, users.username
+            FROM notes
+            JOIN users ON notes.user_id = users.id
+            WHERE notes.title LIKE ?
+            OR notes.subject LIKE ?
+            ORDER BY notes.id DESC
+        """, (
+            f"%{search}%",
+            f"%{search}%"
+        )).fetchall()
+
+    return render_template(
+        "index.html",
+        notes=notes,
+        search=search
+    )
+
+
+# Registration
+@app.route("/register", methods=["GET", "POST"])
+def register():
+
+    if request.method == "POST":
+
+        username = request.form.get(
+            "username", ""
+        ).strip()
+
+        email = request.form.get(
+            "email", ""
+        ).strip().lower()
+
+        password = request.form.get("password", "")
+
+        if not username or not email or len(password) < 8:
+
+            flash(
+                "Enter all details. Password must be at least 8 characters."
+            )
+
+            return redirect(url_for("register"))
+
+        try:
+
+            with get_db() as db:
+
+                db.execute("""
+                    INSERT INTO users
+                    (username, email, password)
+                    VALUES (?, ?, ?)
+                """, (
+                    username,
+                    email,
+                    generate_password_hash(password)
+                ))
+
+            flash("Registration successful. Please login.")
+
+            return redirect(url_for("login"))
+
+        except sqlite3.IntegrityError:
+
+            flash("Username or email already exists.")
+
+    return render_template("register.html")
+
+
+# Login
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if request.method == "POST":
+
+        email = request.form.get(
+            "email", ""
+        ).strip().lower()
+
+        password = request.form.get("password", "")
+
+        with get_db() as db:
+
+            user = db.execute(
+                "SELECT * FROM users WHERE email = ?",
+                (email,)
+            ).fetchone()
+
+        if user and check_password_hash(
+            user["password"], password
+        ):
+
+            login_user(
+                User(
+                    user["id"],
+                    user["username"],
+                    user["email"]
+                )
+            )
+
+            return redirect(url_for("index"))
+
+        flash("Invalid email or password.")
+
+    return render_template("login.html")
+
+
+# Upload notes
+@app.route("/upload", methods=["GET", "POST"])
+@login_required
+def upload():
+
+    if request.method == "POST":
+
+        title = request.form.get(
+            "title", ""
+        ).strip()
+
+        subject = request.form.get(
+            "subject", ""
+        ).strip()
+
+        file = request.files.get("file")
+
+        if not title or not subject or not file or not file.filename:
+
+            flash("Please fill all fields and select a PDF.")
+
+            return redirect(url_for("upload"))
+
+        if not file.filename.lower().endswith(".pdf"):
+
+            flash("Only PDF files are allowed.")
+
+            return redirect(url_for("upload"))
+
+        safe_name = secure_filename(file.filename)
+
+        stored_name = f"{uuid.uuid4().hex}_{safe_name}"
+
+        file.save(UPLOAD_DIR / stored_name)
+
+        with get_db() as db:
+
+            db.execute("""
+                INSERT INTO notes
+                (title, subject, filename, user_id)
+                VALUES (?, ?, ?, ?)
+            """, (
+                title,
+                subject,
+                stored_name,
+                current_user.id
+            ))
+
+        flash("Notes uploaded successfully!")
+
+        return redirect(url_for("index"))
+
+    return render_template("upload.html")
+
+
+# Download notes
+@app.route("/download/<int:note_id>")
+def download(note_id):
+
+    with get_db() as db:
+
+        note = db.execute(
+            "SELECT * FROM notes WHERE id = ?",
+            (note_id,)
+        ).fetchone()
+
+    if not note:
+        abort(404)
+
+    return send_from_directory(
+        UPLOAD_DIR,
+        note["filename"],
+        as_attachment=True
+    )
+
+
+# My uploads
+@app.route("/my-uploads")
+@login_required
+def my_uploads():
+
+    with get_db() as db:
+
+        notes = db.execute(
+            """
+            SELECT * FROM notes
+            WHERE user_id = ?
+            ORDER BY id DESC
+            """,
+            (current_user.id,)
+        ).fetchall()
+
+    return render_template(
+        "my_uploads.html",
+        notes=notes
+    )
+
+
+# Delete notes
+@app.route("/delete/<int:note_id>", methods=["POST"])
+@login_required
+def delete_note(note_id):
+
+    with get_db() as db:
+
+        note = db.execute(
+            """
+            SELECT * FROM notes
+            WHERE id = ? AND user_id = ?
+            """,
+            (note_id, current_user.id)
+        ).fetchone()
+
+        if not note:
+            abort(404)
+
+        db.execute(
+            "DELETE FROM notes WHERE id = ?",
+            (note_id,)
+        )
+
+    file_path = UPLOAD_DIR / note["filename"]
+
+    if file_path.is_file():
+        file_path.unlink()
+
+    flash("Note deleted successfully.")
+
+    return redirect(url_for("my_uploads"))
+
+
+# Logout
+@app.route("/logout")
+@login_required
+def logout():
+
+    logout_user()
+
+    return redirect(url_for("index"))
+
+
+# File too large error
+@app.errorhandler(413)
+def file_too_large(error):
+
+    flash("File is too large. Maximum size is 10 MB.")
+
+    return redirect(url_for("upload"))
+
+
+# Initialize database
+init_db()
+
+
+# Run application
+if __name__ == "__main__":
+    app.run(debug=False)
+

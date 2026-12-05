@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}My Uploads - College Notes{% endblock %}
+
+{% block content %}
+
+<h2>📚 My Uploaded Notes</h2>
+
+<div class="notes-grid">
+
+    {% for note in notes %}
+
+    <div class="note-card">
+
+        <h3>{{ note.title }}</h3>
+
+        <p>Subject: {{ note.subject }}</p>
+
+        <a href="{{ url_for('download', note_id=note.id) }}"
+           class="btn">Download PDF</a>
+
+        <form method="POST"
+              action="{{ url_for('delete_note', note_id=note.id) }}"
+              style="margin-top:15px">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <button type="submit"
+                    onclick="return confirm('Delete this note?')">
+                Delete Notes
+            </button>
+
+        </form>
+
+    </div>
+
+    {% else %}
+
+    <p>You have not uploaded any notes yet.</p>
+
+    {% endfor %}
+
+</div>
+
+{% endblock %}

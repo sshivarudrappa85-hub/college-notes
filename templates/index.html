@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Home - College Notes{% endblock %}
+
+{% block content %}
+
+<section class="hero">
+    <h1>Welcome to College Notes 📚</h1>
+    <p>Share your knowledge. Help other students learn.</p>
+
+    {% if current_user.is_authenticated %}
+        <a href="/upload" class="btn">+ Upload Notes</a>
+    {% else %}
+        <a href="/register" class="btn">Join Now</a>
+    {% endif %}
+</section>
+
+<h2>Explore College Notes</h2>
+
+<form action="/" method="GET" class="search-box">
+    <input
+        type="text"
+        name="q"
+        placeholder="Search subject or notes..."
+        value="{{ search }}"
+    >
+    <button type="submit">Search</button>
+</form>
+
+<div class="notes-grid">
+
+    {% for note in notes %}
+    <div class="note-card">
+        <h3>📄 {{ note.title }}</h3>
+
+        <p><strong>Subject:</strong> {{ note.subject }}</p>
+        <p><strong>Uploaded by:</strong> {{ note.username }}</p>
+
+        <a href="{{ url_for('download', note_id=note.id) }}"
+           class="btn">Download PDF</a>
+    </div>
+    {% else %}
+    <p>No notes found. Be the first to upload!</p>
+    {% endfor %}
+
+</div>
+
+{% endblock %}

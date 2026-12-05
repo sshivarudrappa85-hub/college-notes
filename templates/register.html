@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Register - College Notes{% endblock %}
+
+{% block content %}
+
+<div class="form-card">
+    <h2>Student Registration 🎓</h2>
+
+    <form method="POST">
+
+        <!-- CSRF Security Token -->
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <input type="text"
+               name="username"
+               placeholder="Enter Username"
+               required>
+
+        <input type="email"
+               name="email"
+               placeholder="Enter Email"
+               required>
+
+        <input type="password"
+               name="password"
+               placeholder="Create Password (8 characters minimum)"
+               minlength="8"
+               required>
+
+        <button type="submit">Register</button>
+
+    </form>
+
+    <p>Already registered? <a href="/login">Login</a></p>
+</div>
+
+{% endblock %}
