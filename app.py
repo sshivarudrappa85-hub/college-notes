@@ -358,7 +358,7 @@ def ai_chat():
                     )
 
                 response = requests.post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
                     headers={
                         "x-goog-api-key": api_key,
                         "Content-Type": "application/json"
