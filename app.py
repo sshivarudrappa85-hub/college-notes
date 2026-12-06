@@ -28,6 +28,18 @@ from werkzeug.security import (
 
 from werkzeug.utils import secure_filename
 
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer, PageBreak
+)
+from xml.sax.saxutils import escape
+
+
 
 # Project folders
 BASE_DIR = Path(__file__).resolve().parent
@@ -625,6 +637,95 @@ Requirements:
         "ai_notes.html",
         notes=notes
     )
+
+
+# Download AI Notes as PDF
+@app.route("/download-notes-pdf", methods=["POST"])
+@login_required
+def download_notes_pdf():
+
+    topic = request.form.get("topic", "").strip()
+    notes = request.form.get("notes", "").strip()
+
+    if not topic or not notes:
+        flash("Notes or topic is missing.")
+        return redirect(url_for("ai_notes"))
+
+    if len(topic) > 500 or len(notes) > 100000:
+        flash("PDF content is too large.")
+        return redirect(url_for("ai_notes"))
+
+    try:
+        font_path = BASE_DIR / "static" / "fonts" / "NotoSansKannada-Regular.ttf"
+
+        if not font_path.is_file():
+            raise FileNotFoundError("Kannada font file is missing.")
+
+        if "KannadaNotes" not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(
+                TTFont("KannadaNotes", str(font_path))
+            )
+
+        buffer = BytesIO()
+
+        pdf = SimpleDocTemplate(
+            buffer,
+            pagesize=A4,
+            rightMargin=18 * mm,
+            leftMargin=18 * mm,
+            topMargin=20 * mm,
+            bottomMargin=20 * mm
+        )
+
+        title_style = ParagraphStyle(
+            "NotesTitle",
+            fontName="KannadaNotes",
+            fontSize=18,
+            leading=24,
+            alignment=TA_CENTER,
+            spaceAfter=12
+        )
+
+        body_style = ParagraphStyle(
+            "NotesBody",
+            fontName="KannadaNotes",
+            fontSize=10,
+            leading=16,
+            spaceAfter=4,
+            wordWrap="CJK"
+        )
+
+        story = [
+            Paragraph("College Notes - AI Study Notes", title_style),
+            Paragraph(escape(topic), body_style),
+            Spacer(1, 10)
+        ]
+
+        for line in notes.splitlines():
+            if line.strip():
+                story.append(
+                    Paragraph(escape(line), body_style)
+                )
+            else:
+                story.append(Spacer(1, 5))
+
+        pdf.build(story)
+
+        buffer.seek(0)
+
+        filename = secure_filename(topic) or "study-notes"
+
+        return send_file(
+            buffer,
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=f"{filename}.pdf"
+        )
+
+    except Exception:
+        app.logger.exception("AI Notes PDF generation failed")
+        flash("PDF generation failed. Please try again.")
+        return redirect(url_for("ai_notes"))
 
 
 # Logout

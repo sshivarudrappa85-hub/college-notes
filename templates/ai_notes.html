@@ -19,7 +19,7 @@
             placeholder="Example: Artificial Intelligence, Python, DBMS..."
             required
             maxlength="500"
-            rows="4"></textarea>
+            rows="4">{{ request.form.get('topic', '') }}</textarea>
 
         <button type="submit">Generate Notes</button>
     </form>
@@ -27,7 +27,23 @@
     {% if notes %}
     <div class="message">
         <h3>📚 Generated Study Notes</h3>
+
         <div style="white-space: pre-wrap;">{{ notes }}</div>
+
+        <form method="POST"
+              action="{{ url_for('download_notes_pdf') }}"
+              style="margin-top: 20px;">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <input type="hidden" name="topic"
+                   value="{{ request.form.get('topic', '') }}">
+
+            <textarea name="notes" hidden>{{ notes }}</textarea>
+
+            <button type="submit">📄 Download Notes as PDF</button>
+        </form>
     </div>
     {% endif %}
 </div>
