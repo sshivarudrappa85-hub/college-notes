@@ -656,15 +656,58 @@ def download_notes_pdf():
         return redirect(url_for("ai_notes"))
 
     try:
-        font_path = BASE_DIR / "static" / "fonts" / "NotoSansKannada-Regular.ttf"
+        font_dir = BASE_DIR / "static" / "fonts"
 
-        if not font_path.is_file():
+        english_font_path = font_dir / "NotoSans-Regular.ttf"
+        kannada_font_path = font_dir / "NotoSansKannada-Regular.ttf"
+
+        if not english_font_path.is_file():
+            raise FileNotFoundError("English font file is missing.")
+
+        if not kannada_font_path.is_file():
             raise FileNotFoundError("Kannada font file is missing.")
 
-        if "KannadaNotes" not in pdfmetrics.getRegisteredFontNames():
+        registered_fonts = pdfmetrics.getRegisteredFontNames()
+
+        if "EnglishNotes" not in registered_fonts:
             pdfmetrics.registerFont(
-                TTFont("KannadaNotes", str(font_path))
+                TTFont("EnglishNotes", str(english_font_path))
             )
+
+        if "KannadaNotes" not in registered_fonts:
+            pdfmetrics.registerFont(
+                TTFont("KannadaNotes", str(kannada_font_path))
+            )
+
+        def mixed_font_markup(value):
+            parts = []
+            current_font = None
+            current_text = []
+
+            for character in value:
+                font = (
+                    "KannadaNotes"
+                    if "\u0C80" <= character <= "\u0CFF"
+                    else "EnglishNotes"
+                )
+
+                if current_font is not None and font != current_font:
+                    parts.append(
+                        f'<font name="{current_font}">'
+                        f'{escape("".join(current_text))}</font>'
+                    )
+                    current_text = []
+
+                current_font = font
+                current_text.append(character)
+
+            if current_text:
+                parts.append(
+                    f'<font name="{current_font}">'
+                    f'{escape("".join(current_text))}</font>'
+                )
+
+            return "".join(parts)
 
         buffer = BytesIO()
 
@@ -679,7 +722,7 @@ def download_notes_pdf():
 
         title_style = ParagraphStyle(
             "NotesTitle",
-            fontName="KannadaNotes",
+            fontName="EnglishNotes",
             fontSize=18,
             leading=24,
             alignment=TA_CENTER,
@@ -688,7 +731,7 @@ def download_notes_pdf():
 
         body_style = ParagraphStyle(
             "NotesBody",
-            fontName="KannadaNotes",
+            fontName="EnglishNotes",
             fontSize=10,
             leading=16,
             spaceAfter=4,
@@ -697,14 +740,14 @@ def download_notes_pdf():
 
         story = [
             Paragraph("College Notes - AI Study Notes", title_style),
-            Paragraph(escape(topic), body_style),
+            Paragraph(mixed_font_markup(topic), body_style),
             Spacer(1, 10)
         ]
 
         for line in notes.splitlines():
             if line.strip():
                 story.append(
-                    Paragraph(escape(line), body_style)
+                    Paragraph(mixed_font_markup(line), body_style)
                 )
             else:
                 story.append(Spacer(1, 5))
