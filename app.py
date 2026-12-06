@@ -197,6 +197,17 @@ def init_db():
                     FOREIGN KEY(user_id) REFERENCES users(id)
                 )
             """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS chat_history (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    question TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                )
+            """)
     else:
         with get_db() as db:
             db.execute("""
@@ -215,6 +226,17 @@ def init_db():
                     subject TEXT NOT NULL,
                     filename TEXT NOT NULL,
                     user_id INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                )
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS chat_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    question TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY(user_id) REFERENCES users(id)
                 )
             """)
@@ -544,6 +566,16 @@ def ai_chat():
 
                 answer = response.json()["candidates"][0]["content"]["parts"][0]["text"]
 
+                # Save chat history for the logged-in user
+                with get_db() as db:
+                    db.execute(
+                        """
+                        INSERT INTO chat_history (user_id, question, answer)
+                        VALUES (?, ?, ?)
+                        """,
+                        (current_user.id, question, answer)
+                    )
+
             except requests.RequestException as e:
                 print("Gemini API Error:", str(e))
 
@@ -555,9 +587,25 @@ def ai_chat():
             except ValueError:
                 flash("Invalid response received from AI service.")
 
+    # Load the latest 50 chats for the logged-in user
+    with get_db() as db:
+        chat_history = db.execute(
+            """
+            SELECT question, answer, created_at
+            FROM chat_history
+            WHERE user_id = ?
+            ORDER BY id DESC
+            LIMIT 50
+            """,
+            (current_user.id,)
+        ).fetchall()
+
+    chat_history = list(reversed(chat_history))
+
     return render_template(
         "ai_chat.html",
-        answer=answer
+        answer=answer,
+        chat_history=chat_history
     )
 
 

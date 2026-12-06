@@ -15,6 +15,7 @@
             name="question"
             placeholder="Ask anything..."
             required
+            maxlength="2000"
             rows="4"></textarea>
 
         <button type="submit">Ask AI</button>
@@ -25,6 +26,26 @@
         <h3>AI Answer:</h3>
         <p style="white-space: pre-wrap;">{{ answer }}</p>
     </div>
+    {% endif %}
+</div>
+
+<div class="form-card">
+    <h2>💬 Chat History</h2>
+
+    {% if chat_history %}
+        {% for chat in chat_history %}
+        <div class="message">
+            <p><strong>👤 You:</strong></p>
+            <p style="white-space: pre-wrap;">{{ chat.question }}</p>
+
+            <p><strong>🤖 AI:</strong></p>
+            <p style="white-space: pre-wrap;">{{ chat.answer }}</p>
+
+            <small>📅 {{ chat.created_at }}</small>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p>No chat history available yet.</p>
     {% endif %}
 </div>
 {% endblock %}
