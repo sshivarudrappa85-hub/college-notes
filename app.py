@@ -549,6 +549,84 @@ def ai_chat():
     )
 
 
+# AI Notes Generator
+@app.route("/ai-notes", methods=["GET", "POST"])
+@login_required
+def ai_notes():
+
+    notes = None
+
+    if request.method == "POST":
+
+        topic = request.form.get("topic", "").strip()
+
+        if not topic:
+            flash("Please enter a topic.")
+
+        elif len(topic) > 500:
+            flash("Topic is too long. Maximum 500 characters.")
+
+        else:
+            try:
+                api_key = os.environ.get("GEMINI_API_KEY")
+
+                if not api_key:
+                    raise requests.RequestException(
+                        "Gemini API key is missing."
+                    )
+
+                prompt = f"""
+You are an expert BCA college teacher.
+
+Create detailed, exam-oriented study notes on:
+{topic}
+
+Requirements:
+1. Explain in both Kannada and English.
+2. Start with a clear definition.
+3. Explain concepts step by step.
+4. Include important points and examples.
+5. Include diagrams using simple text/ASCII where useful.
+6. Include advantages and disadvantages where relevant.
+7. Include practical applications.
+8. Add important 2-mark, 5-mark and 10-mark exam questions.
+9. Keep the explanation accurate and beginner-friendly.
+10. Organize notes using clear headings.
+"""
+
+                response = requests.post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+                    headers={
+                        "x-goog-api-key": api_key,
+                        "Content-Type": "application/json"
+                    },
+                    json={
+                        "contents": [{
+                            "parts": [{"text": prompt}]
+                        }]
+                    },
+                    timeout=90
+                )
+
+                response.raise_for_status()
+
+                data = response.json()
+                notes = data["candidates"][0]["content"]["parts"][0]["text"]
+
+            except requests.RequestException:
+                app.logger.exception("AI Notes API request failed")
+                flash("AI service is unavailable. Check Render logs.")
+
+            except (ValueError, KeyError, IndexError, TypeError):
+                app.logger.exception("Invalid AI Notes response")
+                flash("AI returned an invalid response. Please try again.")
+
+    return render_template(
+        "ai_notes.html",
+        notes=notes
+    )
+
+
 # Logout
 @app.route("/logout")
 @login_required

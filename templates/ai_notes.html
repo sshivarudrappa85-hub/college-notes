@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}AI Notes Generator - College Notes{% endblock %}
+
+{% block content %}
+<div class="form-card">
+    <h2>🤖 AI Notes Generator</h2>
+    <p>Generate detailed Kannada + English exam-oriented study notes.</p>
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <label for="topic">Enter Topic:</label>
+
+        <textarea
+            id="topic"
+            name="topic"
+            placeholder="Example: Artificial Intelligence, Python, DBMS..."
+            required
+            maxlength="500"
+            rows="4"></textarea>
+
+        <button type="submit">Generate Notes</button>
+    </form>
+
+    {% if notes %}
+    <div class="message">
+        <h3>📚 Generated Study Notes</h3>
+        <div style="white-space: pre-wrap;">{{ notes }}</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
