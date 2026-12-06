@@ -1,15 +1,18 @@
 
 import os
 import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import uuid
 import requests
-
+from io import BytesIO
+from urllib.parse import quote
 from pathlib import Path
 from dotenv import load_dotenv
 
 from flask import (
     Flask, render_template, request, redirect,
-    url_for, flash, send_from_directory, abort
+    url_for, flash, send_from_directory, send_file, abort
 )
 
 from flask_login import (
@@ -45,6 +48,10 @@ if not app.config["SECRET_KEY"]:
     raise RuntimeError("SECRET_KEY environment variable is required")
 
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+# Supabase Storage configuration
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
+SUPABASE_BUCKET = "college-notes-files"
 
 
 # Security
@@ -55,39 +62,133 @@ login_manager.init_app(app)
 login_manager.login_view = "login"
 
 DATABASE = INSTANCE_DIR / "college_notes.db"
+DATABASE_URL = os.environ.get("DATABASE_URL")
+
+# Database connection wrapper
+class DatabaseConnection:
+    def __init__(self, connection, is_postgres=False):
+        self.connection = connection
+        self.is_postgres = is_postgres
+
+    def execute(self, query, params=()):
+        if self.is_postgres:
+            query = query.replace("?", "%s")
+        return self.connection.execute(query, params)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type:
+            self.connection.rollback()
+        else:
+            self.connection.commit()
+        self.connection.close()
+
+# Supabase Storage helper functions
+def supabase_headers():
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        raise RuntimeError("Supabase configuration is missing")
+
+    return {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+    }
 
 
+def upload_to_supabase(file_data, storage_path):
+    url = (
+        f"{SUPABASE_URL}/storage/v1/object/"
+        f"{SUPABASE_BUCKET}/{quote(storage_path, safe='/')}"
+    )
+
+    headers = supabase_headers()
+    headers["Content-Type"] = "application/pdf"
+    headers["x-upsert"] = "false"
+
+    response = requests.post(
+        url,
+        headers=headers,
+        data=file_data,
+        timeout=30
+    )
+
+    response.raise_for_status()
+    return storage_path
+
+
+def download_from_supabase(storage_path):
+    url = (
+        f"{SUPABASE_URL}/storage/v1/object/"
+        f"{SUPABASE_BUCKET}/{quote(storage_path, safe='/')}"
+    )
+
+    response = requests.get(
+        url,
+        headers=supabase_headers(),
+        timeout=30
+    )
+
+    response.raise_for_status()
+    return response.content
 # Database connection
 def get_db():
+    if DATABASE_URL:
+        db = psycopg.connect(
+            DATABASE_URL,
+            row_factory=dict_row
+        )
+        return DatabaseConnection(db, is_postgres=True)
+
     db = sqlite3.connect(DATABASE)
     db.row_factory = sqlite3.Row
-    return db
+    return DatabaseConnection(db)
 
 
 # Create database tables
 def init_db():
-    with get_db() as db:
+    if DATABASE_URL:
+        with get_db() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    username TEXT NOT NULL UNIQUE,
+                    email TEXT NOT NULL UNIQUE,
+                    password TEXT NOT NULL
+                )
+            """)
 
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL UNIQUE,
-                email TEXT NOT NULL UNIQUE,
-                password TEXT NOT NULL
-            )
-        """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS notes (
+                    id SERIAL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                )
+            """)
+    else:
+        with get_db() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE,
+                    email TEXT NOT NULL UNIQUE,
+                    password TEXT NOT NULL
+                )
+            """)
 
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS notes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                filename TEXT NOT NULL,
-                user_id INTEGER NOT NULL,
-                FOREIGN KEY(user_id) REFERENCES users(id)
-            )
-        """)
-
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                )
+            """)
 
 # User model
 class User(UserMixin):
@@ -105,7 +206,7 @@ def load_user(user_id):
     with get_db() as db:
         user = db.execute(
             "SELECT * FROM users WHERE id = ?",
-            (user_id,)
+            (int(user_id),)
         ).fetchone()
 
     if user:
@@ -175,7 +276,7 @@ def register():
             flash("Registration successful. Please login.")
             return redirect(url_for("login"))
 
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.errors.UniqueViolation):
             flash("Username or email already exists.")
 
     return render_template("register.html")
@@ -238,30 +339,41 @@ def upload():
             flash("Invalid filename.")
             return redirect(url_for("upload"))
 
-        stored_name = f"{uuid.uuid4().hex}_{safe_name}"
+        file_data = file.read()
 
-        file.save(UPLOAD_DIR / stored_name)
+        if not file_data.startswith(b"%PDF-"):
+            flash("Invalid PDF file.")
+            return redirect(url_for("upload"))
 
-        with get_db() as db:
-            db.execute("""
-                INSERT INTO notes
-                (title, subject, filename, user_id)
-                VALUES (?, ?, ?, ?)
-            """, (
-                title,
-                subject,
-                stored_name,
-                current_user.id
-            ))
+        stored_name = f"{current_user.id}/{uuid.uuid4().hex}_{safe_name}"
+
+        try:
+            upload_to_supabase(file_data, stored_name)
+
+            with get_db() as db:
+                db.execute("""
+                    INSERT INTO notes
+                    (title, subject, filename, user_id)
+                    VALUES (?, ?, ?, ?)
+                """, (
+                    title,
+                    subject,
+                    stored_name,
+                    current_user.id
+                ))
+
+        except requests.RequestException:
+            app.logger.exception("Supabase upload failed")
+            flash("File upload failed. Please try again.")
+            return redirect(url_for("upload"))
 
         flash("Notes uploaded successfully!")
         return redirect(url_for("index"))
 
     return render_template("upload.html")
-
-
 # Download notes
 @app.route("/download/<int:note_id>")
+@login_required
 def download(note_id):
 
     with get_db() as db:
@@ -272,13 +384,28 @@ def download(note_id):
 
     if not note:
         abort(404)
+    if note["user_id"] != current_user.id:
+        abort(403)
+    if "/" not in note["filename"]:
+        return send_from_directory(
+            UPLOAD_DIR,
+            note["filename"],
+            as_attachment=True
+        )
 
-    return send_from_directory(
-        UPLOAD_DIR,
-        note["filename"],
-        as_attachment=True
-    )
+    try:
+        file_data = download_from_supabase(note["filename"])
 
+        return send_file(
+            BytesIO(file_data),
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=Path(note["filename"]).name
+        )
+
+    except requests.RequestException:
+        app.logger.exception("Supabase download failed")
+        abort(502)
 
 # My uploads
 @app.route("/my-uploads")
