@@ -591,7 +591,7 @@ def ai_chat():
     with get_db() as db:
         chat_history = db.execute(
             """
-            SELECT question, answer, created_at
+            SELECT id, question, answer, created_at
             FROM chat_history
             WHERE user_id = ?
             ORDER BY id DESC
@@ -607,6 +607,39 @@ def ai_chat():
         answer=answer,
         chat_history=chat_history
     )
+
+
+# Delete one chat history entry
+@app.route("/delete-chat/<int:chat_id>", methods=["POST"])
+@login_required
+def delete_chat(chat_id):
+
+    with get_db() as db:
+        db.execute(
+            """
+            DELETE FROM chat_history
+            WHERE id = ? AND user_id = ?
+            """,
+            (chat_id, current_user.id)
+        )
+
+    flash("Chat deleted successfully.")
+    return redirect(url_for("ai_chat"))
+
+
+# Clear all chat history for the logged-in user
+@app.route("/clear-chat-history", methods=["POST"])
+@login_required
+def clear_chat_history():
+
+    with get_db() as db:
+        db.execute(
+            "DELETE FROM chat_history WHERE user_id = ?",
+            (current_user.id,)
+        )
+
+    flash("All chat history cleared successfully.")
+    return redirect(url_for("ai_chat"))
 
 
 # AI Notes Generator

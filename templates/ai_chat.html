@@ -8,16 +8,8 @@
     <p>Ask questions and get AI-powered answers.</p>
 
     <form method="POST">
-        <input type="hidden" name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <textarea
-            name="question"
-            placeholder="Ask anything..."
-            required
-            maxlength="2000"
-            rows="4"></textarea>
-
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <textarea name="question" placeholder="Ask anything..." required maxlength="2000" rows="4"></textarea>
         <button type="submit">Ask AI</button>
     </form>
 
@@ -33,19 +25,33 @@
     <h2>💬 Chat History</h2>
 
     {% if chat_history %}
-        {% for chat in chat_history %}
-        <div class="message">
-            <p><strong>👤 You:</strong></p>
-            <p style="white-space: pre-wrap;">{{ chat.question }}</p>
+    <form method="POST" action="{{ url_for('clear_chat_history') }}"
+          onsubmit="return confirm('Delete ALL your chat history?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">🧹 Clear All History</button>
+    </form>
 
-            <p><strong>🤖 AI:</strong></p>
-            <p style="white-space: pre-wrap;">{{ chat.answer }}</p>
+    {% for chat in chat_history %}
+    <div class="message">
+        <p><strong>👤 You:</strong></p>
+        <p style="white-space: pre-wrap;">{{ chat.question }}</p>
 
-            <small>📅 {{ chat.created_at }}</small>
-        </div>
-        {% endfor %}
+        <p><strong>🤖 AI:</strong></p>
+        <p style="white-space: pre-wrap;">{{ chat.answer }}</p>
+
+        <small>📅 {{ chat.created_at }}</small>
+
+        <form method="POST"
+              action="{{ url_for('delete_chat', chat_id=chat.id) }}"
+              onsubmit="return confirm('Delete this chat?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">🗑️ Delete Chat</button>
+        </form>
+    </div>
+    {% endfor %}
+
     {% else %}
-        <p>No chat history available yet.</p>
+    <p>No chat history available yet.</p>
     {% endif %}
 </div>
 {% endblock %}
