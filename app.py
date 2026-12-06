@@ -131,6 +131,23 @@ def download_from_supabase(storage_path):
 
     response.raise_for_status()
     return response.content
+
+
+def delete_from_supabase(storage_path):
+    url = (
+        f"{SUPABASE_URL}/storage/v1/object/"
+        f"{SUPABASE_BUCKET}/{quote(storage_path, safe='/')}"
+    )
+
+    response = requests.delete(
+        url,
+        headers=supabase_headers(),
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+
 # Database connection
 def get_db():
     if DATABASE_URL:
@@ -384,8 +401,6 @@ def download(note_id):
 
     if not note:
         abort(404)
-    if note["user_id"] != current_user.id:
-        abort(403)
     if "/" not in note["filename"]:
         return send_from_directory(
             UPLOAD_DIR,
@@ -439,21 +454,31 @@ def delete_note(note_id):
             current_user.id
         )).fetchone()
 
-        if not note:
-            abort(404)
+    if not note:
+        abort(404)
 
-        db.execute(
-            "DELETE FROM notes WHERE id = ?",
-            (note_id,)
-        )
+    filename = note["filename"]
 
-    file_path = UPLOAD_DIR / note["filename"]
+    try:
+        if "/" in filename:
+            delete_from_supabase(filename)
+        else:
+            file_path = UPLOAD_DIR / filename
+            if file_path.is_file():
+                file_path.unlink()
 
-    if file_path.is_file():
-        file_path.unlink()
+        with get_db() as db:
+            db.execute(
+                "DELETE FROM notes WHERE id = ? AND user_id = ?",
+                (note_id, current_user.id)
+            )
+
+    except requests.RequestException:
+        app.logger.exception("Supabase delete failed")
+        flash("File deletion failed. Please try again.")
+        return redirect(url_for("my_uploads"))
 
     flash("Note deleted successfully.")
-
     return redirect(url_for("my_uploads"))
 
 
