@@ -1036,8 +1036,13 @@ Requirements:
                     timeout=90
                 )
 
-                response.raise_for_status()
-
+                if not response.ok:
+                    app.logger.error(
+                        "Gemini API error: HTTP %s - %s",
+                        response.status_code,
+                        response.text[:2000]
+                    )
+                    response.raise_for_status()
                 data = response.json()
                 notes = data["candidates"][0]["content"]["parts"][0]["text"]
 
