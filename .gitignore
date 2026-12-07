@@ -5,3 +5,6 @@ __pycache__/
 instance/
 uploads/
 app.py.backup
+
+# Ignore all backup files
+*.backup*

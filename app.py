@@ -1,5 +1,11 @@
 
 import os
+import secrets
+import hashlib
+import smtplib
+import ssl
+import time
+from email.message import EmailMessage
 import sqlite3
 import psycopg
 from psycopg.rows import dict_row
@@ -12,7 +18,7 @@ from dotenv import load_dotenv
 
 from flask import (
     Flask, render_template, request, redirect,
-    url_for, flash, send_from_directory, send_file, abort
+    url_for, flash, send_from_directory, send_file, abort, session
 )
 
 from flask_login import (
@@ -63,7 +69,16 @@ app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 # Supabase Storage configuration
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
+
 SUPABASE_BUCKET = "college-notes-files"
+
+# Password reset email configuration
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", SMTP_USERNAME)
+APP_BASE_URL = os.getenv("APP_BASE_URL", "").rstrip("/")
 
 
 # Security
@@ -241,6 +256,112 @@ def init_db():
                 )
             """)
 
+
+# Add session_token column safely for existing databases
+def migrate_session_token():
+
+    with get_db() as db:
+
+        if DATABASE_URL:
+            db.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS session_token TEXT
+            """)
+        else:
+            columns = db.execute(
+                "PRAGMA table_info(users)"
+            ).fetchall()
+
+            column_names = [column["name"] for column in columns]
+
+            if "session_token" not in column_names:
+                db.execute(
+                    "ALTER TABLE users ADD COLUMN session_token TEXT"
+                )
+
+
+
+# Add password reset columns safely
+def migrate_password_reset():
+
+    with get_db() as db:
+
+        if DATABASE_URL:
+            db.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS reset_token_hash TEXT
+            """)
+
+            db.execute("""
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS reset_token_expires_at BIGINT
+            """)
+
+        else:
+            columns = db.execute(
+                "PRAGMA table_info(users)"
+            ).fetchall()
+
+            column_names = [column["name"] for column in columns]
+
+            if "reset_token_hash" not in column_names:
+                db.execute(
+                    "ALTER TABLE users ADD COLUMN reset_token_hash TEXT"
+                )
+
+            if "reset_token_expires_at" not in column_names:
+                db.execute(
+                    "ALTER TABLE users ADD COLUMN reset_token_expires_at INTEGER"
+                )
+
+
+# Send password reset email securely
+def send_password_reset_email(recipient, reset_url):
+
+    if not all([
+        SMTP_HOST,
+        SMTP_USERNAME,
+        SMTP_PASSWORD,
+        SMTP_FROM_EMAIL
+    ]):
+        raise RuntimeError("SMTP configuration is incomplete.")
+
+    message = EmailMessage()
+    message["Subject"] = "College Notes - Password Reset"
+    message["From"] = SMTP_FROM_EMAIL
+    message["To"] = recipient
+
+    message.set_content(f"""
+Hello,
+
+We received a request to reset your College Notes password.
+
+Use the link below to create a new password:
+
+{reset_url}
+
+This link expires in 20 minutes and can only be used once.
+
+If you did not request this, you can ignore this email.
+
+College Notes Team
+""")
+
+    context = ssl.create_default_context()
+
+    with smtplib.SMTP(
+        SMTP_HOST,
+        SMTP_PORT,
+        timeout=15
+    ) as server:
+
+        server.ehlo()
+        server.starttls(context=context)
+        server.ehlo()
+        server.login(SMTP_USERNAME, SMTP_PASSWORD)
+        server.send_message(message)
+
+
 # User model
 class User(UserMixin):
 
@@ -250,24 +371,35 @@ class User(UserMixin):
         self.email = email
 
 
-# Load logged-in user
+# Load logged-in user and validate active session
 @login_manager.user_loader
 def load_user(user_id):
 
+    session_token = session.get("session_token")
+
+    if not session_token:
+        return None
+
     with get_db() as db:
         user = db.execute(
-            "SELECT * FROM users WHERE id = ?",
+            "SELECT id, username, email, session_token FROM users WHERE id = ?",
             (int(user_id),)
         ).fetchone()
 
-    if user:
-        return User(
-            user["id"],
-            user["username"],
-            user["email"]
-        )
+    if not user or not user["session_token"]:
+        return None
 
-    return None
+    if not secrets.compare_digest(
+        str(user["session_token"]),
+        str(session_token)
+    ):
+        return None
+
+    return User(
+        user["id"],
+        user["username"],
+        user["email"]
+    )
 
 
 # Homepage
@@ -333,7 +465,7 @@ def register():
     return render_template("register.html")
 
 
-# Login
+# Login - allow only one active session per account
 @app.route("/login", methods=["GET", "POST"])
 def login():
 
@@ -350,6 +482,17 @@ def login():
 
         if user and check_password_hash(user["password"], password):
 
+            new_token = secrets.token_urlsafe(32)
+
+            with get_db() as db:
+                db.execute(
+                    "UPDATE users SET session_token = ? WHERE id = ?",
+                    (new_token, user["id"])
+                )
+
+            # Clear previous browser session before creating a new login
+            session.clear()
+
             login_user(
                 User(
                     user["id"],
@@ -358,11 +501,146 @@ def login():
                 )
             )
 
+            session["session_token"] = new_token
+
             return redirect(url_for("index"))
 
         flash("Invalid email or password.")
 
     return render_template("login.html")
+
+
+
+# Forgot Password
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+
+    if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+
+        # Always show the same response to prevent email enumeration
+        generic_message = (
+            "If an account exists for that email, "
+            "a password reset link will be sent."
+        )
+
+        if email:
+            with get_db() as db:
+                user = db.execute(
+                    "SELECT id, email FROM users WHERE email = ?",
+                    (email,)
+                ).fetchone()
+
+            if user:
+                token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(
+                    token.encode("utf-8")
+                ).hexdigest()
+
+                expires_at = int(time.time()) + 1200
+
+                with get_db() as db:
+                    db.execute("""
+                        UPDATE users
+                        SET reset_token_hash = ?,
+                            reset_token_expires_at = ?
+                        WHERE id = ?
+                    """, (token_hash, expires_at, user["id"]))
+
+                base_url = APP_BASE_URL or request.url_root.rstrip("/")
+                reset_url = (
+                    f"{base_url}/reset-password/{token}"
+                )
+
+                try:
+                    send_password_reset_email(
+                        user["email"],
+                        reset_url
+                    )
+                except Exception:
+                    app.logger.error(
+                        "Password reset email delivery failed."
+                    )
+
+                    # Remove the unusable token if email delivery fails
+                    with get_db() as db:
+                        db.execute("""
+                            UPDATE users
+                            SET reset_token_hash = NULL,
+                                reset_token_expires_at = NULL
+                            WHERE id = ? AND reset_token_hash = ?
+                        """, (user["id"], token_hash))
+
+        flash(generic_message)
+        return redirect(url_for("forgot_password"))
+
+    return render_template("forgot_password.html")
+
+
+# Reset Password
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+
+    token_hash = hashlib.sha256(
+        token.encode("utf-8")
+    ).hexdigest()
+
+    current_time = int(time.time())
+
+    with get_db() as db:
+        user = db.execute("""
+            SELECT id
+            FROM users
+            WHERE reset_token_hash = ?
+              AND reset_token_expires_at > ?
+        """, (token_hash, current_time)).fetchone()
+
+    if not user:
+        flash("This password reset link is invalid or has expired.")
+        return redirect(url_for("forgot_password"))
+
+    if request.method == "POST":
+
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if len(password) < 8:
+            flash("Password must be at least 8 characters.")
+            return render_template("reset_password.html")
+
+        if password != confirm_password:
+            flash("Passwords do not match.")
+            return render_template("reset_password.html")
+
+        new_password_hash = generate_password_hash(password)
+
+        # Consume the token once and invalidate all existing sessions
+        with get_db() as db:
+            result = db.execute("""
+                UPDATE users
+                SET password = ?,
+                    reset_token_hash = NULL,
+                    reset_token_expires_at = NULL,
+                    session_token = NULL
+                WHERE id = ?
+                  AND reset_token_hash = ?
+                  AND reset_token_expires_at > ?
+            """, (
+                new_password_hash,
+                user["id"],
+                token_hash,
+                int(time.time())
+            ))
+
+        if result.rowcount != 1:
+            flash("This password reset link is invalid or has expired.")
+            return redirect(url_for("forgot_password"))
+
+        flash("Password changed successfully. Please login.")
+        return redirect(url_for("login"))
+
+    return render_template("reset_password.html")
 
 
 # Upload notes
@@ -852,12 +1130,27 @@ def download_notes_pdf():
         return redirect(url_for("ai_notes"))
 
 
-# Logout
+# Logout - clear only the current active session token
 @app.route("/logout")
 @login_required
 def logout():
 
+    user_id = current_user.id
+    current_token = session.get("session_token")
+
+    if current_token:
+        with get_db() as db:
+            db.execute(
+                """
+                UPDATE users
+                SET session_token = NULL
+                WHERE id = ? AND session_token = ?
+                """,
+                (user_id, current_token)
+            )
+
     logout_user()
+    session.clear()
 
     return redirect(url_for("index"))
 
@@ -873,6 +1166,8 @@ def file_too_large(error):
 
 # Initialize database
 init_db()
+migrate_session_token()
+migrate_password_reset()
 
 
 # Run application

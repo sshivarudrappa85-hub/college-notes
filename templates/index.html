@@ -1,48 +1,93 @@
 {% extends "base.html" %}
 
-{% block title %}Home - College Notes{% endblock %}
+{% block title %}Dashboard - College Notes{% endblock %}
+{% block page_heading %}Student Dashboard{% endblock %}
 
 {% block content %}
 
 <section class="hero">
-    <h1>Welcome to College Notes 📚</h1>
-    <p>Share your knowledge. Help other students learn.</p>
+    <div class="hero-content">
+        <p class="hero-label">YOUR LEARNING JOURNEY STARTS HERE</p>
 
-    {% if current_user.is_authenticated %}
-        <a href="/upload" class="btn">+ Upload Notes</a>
-    {% else %}
-        <a href="/register" class="btn">Join Now</a>
-    {% endif %}
+        <h1>Welcome to College Notes 📚</h1>
+
+        <p>
+            Discover study materials, share your knowledge
+            and learn smarter with AI-powered tools.
+        </p>
+
+        {% if current_user.is_authenticated %}
+            <a href="/upload" class="btn">+ Upload Your Notes</a>
+            <a href="/ai-chat" class="btn hero-secondary">🤖 Ask AI Assistant</a>
+        {% else %}
+            <a href="/register" class="btn">Get Started</a>
+            <a href="/login" class="btn hero-secondary">Login</a>
+        {% endif %}
+    </div>
 </section>
 
-<h2>Explore College Notes</h2>
+<section class="dashboard-section">
 
-<form action="/" method="GET" class="search-box">
-    <input
-        type="text"
-        name="q"
-        placeholder="Search subject or notes..."
-        value="{{ search }}"
-    >
-    <button type="submit">Search</button>
-</form>
-
-<div class="notes-grid">
-
-    {% for note in notes %}
-    <div class="note-card">
-        <h3>📄 {{ note.title }}</h3>
-
-        <p><strong>Subject:</strong> {{ note.subject }}</p>
-        <p><strong>Uploaded by:</strong> {{ note.username }}</p>
-
-        <a href="{{ url_for('download', note_id=note.id) }}"
-           class="btn">Download PDF</a>
+    <div class="section-header">
+        <div>
+            <h2>Explore Study Materials</h2>
+            <p>Find notes and learning resources shared by students.</p>
+        </div>
     </div>
-    {% else %}
-    <p>No notes found. Be the first to upload!</p>
-    {% endfor %}
 
-</div>
+    <form action="/" method="GET" class="search-box">
+        <input
+            type="text"
+            name="q"
+            placeholder="🔍 Search notes by title or subject..."
+            value="{{ search }}"
+        >
+        <button type="submit">Search Notes</button>
+    </form>
+
+    <div class="notes-heading">
+        <h2>📚 Latest Uploaded Notes</h2>
+        <span>{{ notes|length }} results</span>
+    </div>
+
+    <div class="notes-grid">
+
+        {% for note in notes %}
+
+        <div class="note-card">
+
+            <div class="note-icon">📄</div>
+
+            <h3>{{ note.title }}</h3>
+
+            <div class="note-details">
+                <p><strong>Subject:</strong> {{ note.subject }}</p>
+                <p><strong>Uploaded by:</strong> {{ note.username }}</p>
+            </div>
+
+            <a href="{{ url_for('download', note_id=note.id) }}"
+               class="btn download-btn">
+                ⬇ Download PDF
+            </a>
+
+        </div>
+
+        {% else %}
+
+        <div class="empty-state">
+            <div>📂</div>
+            <h3>No Notes Found</h3>
+            <p>Try another search or be the first to upload study materials.</p>
+
+            {% if current_user.is_authenticated %}
+                <a href="/upload" class="btn">Upload Notes</a>
+            {% endif %}
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+</section>
 
 {% endblock %}

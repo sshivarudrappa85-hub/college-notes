@@ -1,50 +1,104 @@
 {% extends "base.html" %}
 
 {% block title %}AI Notes Generator - College Notes{% endblock %}
+{% block page_heading %}AI Notes Generator{% endblock %}
 
 {% block content %}
-<div class="form-card">
-    <h2>🤖 AI Notes Generator</h2>
-    <p>Generate detailed Kannada + English exam-oriented study notes.</p>
 
-    <form method="POST">
-        <input type="hidden" name="csrf_token"
-               value="{{ csrf_token() }}">
+<div class="ai-notes-page">
 
-        <label for="topic">Enter Topic:</label>
+    <!-- Generator Panel -->
+    <section class="ai-notes-panel">
 
-        <textarea
-            id="topic"
-            name="topic"
-            placeholder="Example: Artificial Intelligence, Python, DBMS..."
-            required
-            maxlength="500"
-            rows="4">{{ request.form.get('topic', '') }}</textarea>
+        <div class="ai-notes-header">
+            <div class="ai-notes-icon">📚</div>
+            <div>
+                <h2>AI Notes Generator</h2>
+                <p>
+                    Generate detailed Kannada + English
+                    exam-oriented study notes.
+                </p>
+            </div>
+        </div>
 
-        <button type="submit">Generate Notes</button>
-    </form>
+        <form method="POST" class="ai-notes-form">
 
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <label for="topic">Enter Your Study Topic</label>
+
+            <textarea
+                id="topic"
+                name="topic"
+                placeholder="Example: Artificial Intelligence, Python, DBMS..."
+                required
+                maxlength="500"
+                rows="5">{{ request.form.get('topic', '') }}</textarea>
+
+            <div class="ai-notes-form-footer">
+                <small>Maximum 500 characters</small>
+
+                <button type="submit">
+                    ✨ Generate Study Notes
+                </button>
+            </div>
+
+        </form>
+
+    </section>
+
+    <!-- Generated Notes -->
     {% if notes %}
-    <div class="message">
-        <h3>📚 Generated Study Notes</h3>
 
-        <div style="white-space: pre-wrap;">{{ notes }}</div>
+    <section class="generated-notes-panel">
+
+        <div class="generated-notes-header">
+            <div>
+                <h2>📖 Generated Study Notes</h2>
+                <p>Your AI-generated exam preparation material.</p>
+            </div>
+            <span class="notes-status">Ready</span>
+        </div>
+
+        <div class="generated-notes-content">{{ notes }}</div>
 
         <form method="POST"
               action="{{ url_for('download_notes_pdf') }}"
-              style="margin-top: 20px;">
+              class="download-notes-form">
 
-            <input type="hidden" name="csrf_token"
+            <input type="hidden"
+                   name="csrf_token"
                    value="{{ csrf_token() }}">
 
-            <input type="hidden" name="topic"
+            <input type="hidden"
+                   name="topic"
                    value="{{ request.form.get('topic', '') }}">
 
             <textarea name="notes" hidden>{{ notes }}</textarea>
 
-            <button type="submit">📄 Download Notes as PDF</button>
+            <button type="submit">
+                📄 Download Notes as PDF
+            </button>
+
         </form>
+
+    </section>
+
+    {% else %}
+
+    <div class="ai-notes-info">
+        <div>🎓</div>
+        <h3>Prepare Smarter for Your Exams</h3>
+        <p>
+            Enter a topic above to generate detailed
+            Kannada + English study notes.
+        </p>
     </div>
+
     {% endif %}
+
 </div>
+
 {% endblock %}

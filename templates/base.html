@@ -1,63 +1,141 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>{% block title %}College Notes{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
 </head>
+
 <body>
 
-<nav class="navbar">
-    <a href="/" class="logo">📚 College Notes</a>
+<div class="app-layout">
 
-    <div class="nav-links">
-        <a href="/">Home</a>
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <a href="/" class="sidebar-logo">
+            <span class="logo-icon">📚</span>
+            <span>College Notes</span>
+        </a>
+
+        <div class="sidebar-section">
+            <p class="sidebar-heading">MAIN MENU</p>
+
+            <a href="/" class="sidebar-link">
+                <span>🏠</span> Dashboard
+            </a>
+
+            <a href="/" class="sidebar-link">
+                <span>🔍</span> Explore Notes
+            </a>
+        </div>
 
         {% if current_user.is_authenticated %}
-            <a href="/upload">Upload Notes</a>
-            <a href="/my-uploads">My Uploads</a>
-            <a href="/ai-chat">🤖 AI Assistant</a>
-            <a href="/ai-notes">📚 AI Notes Generator</a>
-            <a href="/logout">Logout</a>
+
+        <div class="sidebar-section">
+            <p class="sidebar-heading">MY LEARNING</p>
+
+            <a href="/upload" class="sidebar-link">
+                <span>📤</span> Upload Notes
+            </a>
+
+            <a href="/my-uploads" class="sidebar-link">
+                <span>📁</span> My Uploads
+            </a>
+        </div>
+
+        <div class="sidebar-section">
+            <p class="sidebar-heading">AI TOOLS</p>
+
+            <a href="/ai-chat" class="sidebar-link">
+                <span>🤖</span> AI Assistant
+            </a>
+
+            <a href="/ai-notes" class="sidebar-link">
+                <span>📝</span> AI Notes Generator
+            </a>
+        </div>
+
+        <div class="sidebar-bottom">
+            <a href="/logout" class="sidebar-link logout-link">
+                <span>🚪</span> Logout
+            </a>
+        </div>
+
         {% else %}
-            <a href="/login">Login</a>
-            <a href="/register">Register</a>
+
+        <div class="sidebar-section">
+            <p class="sidebar-heading">ACCOUNT</p>
+
+            <a href="/login" class="sidebar-link">
+                <span>🔐</span> Login
+            </a>
+
+            <a href="/register" class="sidebar-link">
+                <span>👤</span> Register
+            </a>
+        </div>
+
         {% endif %}
+
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+
+        <header class="topbar">
+            <div>
+                <h2>{% block page_heading %}Dashboard{% endblock %}</h2>
+                <p>Welcome to your learning space</p>
+            </div>
+
+            <div class="topbar-badge">
+                🎓 Student Learning Portal
+            </div>
+        </header>
+
+        <main class="container">
+
+            {% with messages = get_flashed_messages() %}
+                {% for message in messages %}
+                    <div class="message">{{ message }}</div>
+                {% endfor %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+
+        </main>
+
+        <footer class="site-footer">
+            <h3>📚 College Notes</h3>
+            <p>Website Owner: Shivarudrappa S | BCA Student</p>
+
+            <p>
+                YouTube:
+                <a href="https://www.youtube.com/@trolls_adda01"
+                   target="_blank" rel="noopener noreferrer">
+                    @trolls_adda01
+                </a>
+            </p>
+
+            <p>
+                Instagram:
+                <a href="https://www.instagram.com/mr_white_devil0001/"
+                   target="_blank" rel="noopener noreferrer">
+                    @mr_white_devil0001
+                </a>
+            </p>
+
+            <p>All Rights Reserved.</p>
+        </footer>
+
     </div>
-</nav>
 
-<main class="container">
-
-    {% with messages = get_flashed_messages() %}
-        {% for message in messages %}
-            <div class="message">{{ message }}</div>
-        {% endfor %}
-    {% endwith %}
-
-    {% block content %}{% endblock %}
-
-</main>
-
-<footer style="background: white; color: #222; text-align: center; padding: 25px; margin-top: 30px; border-top: 1px solid #ddd;">
-
-    <h3>📚 College Notes</h3>
-    <p>Website Owner: Shivarudrappa S</p>
-    <p>BCA Student</p>
-
-    <p>YouTube:
-        <a href="https://www.youtube.com/@trolls_adda01" target="_blank">@trolls_adda01</a>
-    </p>
-
-    <p>Instagram:
-        <a href="https://www.instagram.com/mr_white_devil0001/" target="_blank">@mr_white_devil0001</a>
-    </p>
-
-    <p>All Rights Reserved.</p>
-
-</footer>
+</div>
 
 </body>
 </html>
-

@@ -1,57 +1,129 @@
 {% extends "base.html" %}
 
 {% block title %}AI Assistant - College Notes{% endblock %}
+{% block page_heading %}AI Learning Assistant{% endblock %}
 
 {% block content %}
-<div class="form-card">
-    <h2>🤖 College Notes AI Assistant</h2>
-    <p>Ask questions and get AI-powered answers.</p>
 
-    <form method="POST">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <textarea name="question" placeholder="Ask anything..." required maxlength="2000" rows="4"></textarea>
-        <button type="submit">Ask AI</button>
-    </form>
+<div class="ai-page">
 
-    {% if answer %}
-    <div class="message">
-        <h3>AI Answer:</h3>
-        <p style="white-space: pre-wrap;">{{ answer }}</p>
-    </div>
-    {% endif %}
-</div>
+    <!-- AI Assistant Panel -->
+    <section class="ai-panel">
 
-<div class="form-card">
-    <h2>💬 Chat History</h2>
+        <div class="ai-panel-header">
+            <div class="ai-icon">🤖</div>
+            <div>
+                <h2>College Notes AI Assistant</h2>
+                <p>Ask questions and get AI-powered answers.</p>
+            </div>
+        </div>
 
-    {% if chat_history %}
-    <form method="POST" action="{{ url_for('clear_chat_history') }}"
-          onsubmit="return confirm('Delete ALL your chat history?');">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit">🧹 Clear All History</button>
-    </form>
+        <form method="POST" class="ai-form">
 
-    {% for chat in chat_history %}
-    <div class="message">
-        <p><strong>👤 You:</strong></p>
-        <p style="white-space: pre-wrap;">{{ chat.question }}</p>
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ csrf_token() }}">
 
-        <p><strong>🤖 AI:</strong></p>
-        <p style="white-space: pre-wrap;">{{ chat.answer }}</p>
+            <label for="question">Your Question</label>
 
-        <small>📅 {{ chat.created_at }}</small>
+            <textarea
+                id="question"
+                name="question"
+                placeholder="Ask anything about your studies..."
+                required
+                maxlength="2000"
+                rows="5"></textarea>
 
-        <form method="POST"
-              action="{{ url_for('delete_chat', chat_id=chat.id) }}"
-              onsubmit="return confirm('Delete this chat?');">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit">🗑️ Delete Chat</button>
+            <div class="ai-form-footer">
+                <small>Maximum 2000 characters</small>
+                <button type="submit">🤖 Ask AI</button>
+            </div>
+
         </form>
-    </div>
-    {% endfor %}
 
-    {% else %}
-    <p>No chat history available yet.</p>
-    {% endif %}
+        {% if answer %}
+        <div class="ai-answer">
+            <h3>✨ AI Answer</h3>
+            <div class="ai-answer-content">{{ answer }}</div>
+        </div>
+        {% endif %}
+
+    </section>
+
+    <!-- Chat History -->
+    <section class="history-panel">
+
+        <div class="history-header">
+            <div>
+                <h2>💬 Chat History</h2>
+                <p>Your previous AI conversations.</p>
+            </div>
+
+            {% if chat_history %}
+            <form method="POST"
+                  action="{{ url_for('clear_chat_history') }}"
+                  onsubmit="return confirm('Delete ALL your chat history?');">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <button type="submit" class="clear-history-btn">
+                    🧹 Clear All
+                </button>
+            </form>
+            {% endif %}
+        </div>
+
+        {% if chat_history %}
+
+            {% for chat in chat_history %}
+
+            <div class="chat-card">
+
+                <div class="chat-question">
+                    <strong>👤 Your Question</strong>
+                    <p>{{ chat.question }}</p>
+                </div>
+
+                <div class="chat-answer">
+                    <strong>🤖 AI Response</strong>
+                    <p>{{ chat.answer }}</p>
+                </div>
+
+                <div class="chat-card-footer">
+                    <small>📅 {{ chat.created_at }}</small>
+
+                    <form method="POST"
+                          action="{{ url_for('delete_chat', chat_id=chat.id) }}"
+                          onsubmit="return confirm('Delete this chat?');">
+
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
+                        <button type="submit" class="delete-chat-btn">
+                            🗑️ Delete
+                        </button>
+                    </form>
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty-state">
+                <div>💬</div>
+                <h3>No Chat History Yet</h3>
+                <p>Start asking questions to build your learning history.</p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
 </div>
+
 {% endblock %}
