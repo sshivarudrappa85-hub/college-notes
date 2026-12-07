@@ -574,14 +574,41 @@ def forgot_password():
                     )
                 except Exception as exc:
                     error_type = type(exc).__name__
+
                     response = getattr(exc, "response", None)
-                    http_status = getattr(response, "status_code", None)
+                    http_response = getattr(exc, "resp", None)
+
+                    http_status = (
+                        getattr(response, "status_code", None)
+                        or getattr(http_response, "status", None)
+                    )
 
                     api_error = None
-                    if response is not None:
+                    error_content = getattr(exc, "content", None)
+
+                    if error_content:
+                        try:
+                            if isinstance(error_content, bytes):
+                                error_content = error_content.decode("utf-8")
+
+                            error_data = json.loads(error_content)
+                            error_info = error_data.get("error", {})
+
+                            api_error = (
+                                error_info.get("message")
+                                or error_info.get("status")
+                                or "Unknown Gmail API error"
+                            )
+                        except (ValueError, AttributeError):
+                            api_error = "Unable to parse Gmail API error"
+
+                    elif response is not None:
                         try:
                             error_data = response.json()
-                            api_error = error_data.get("name")
+                            api_error = (
+                                error_data.get("message")
+                                or error_data.get("name")
+                            )
                         except (ValueError, AttributeError):
                             api_error = "Unparseable API error"
 
