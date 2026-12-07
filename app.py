@@ -73,11 +73,11 @@ SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 SUPABASE_BUCKET = "college-notes-files"
 
 # Password reset email configuration
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", SMTP_USERNAME)
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+RESEND_FROM_EMAIL = os.getenv(
+    "RESEND_FROM_EMAIL",
+    "onboarding@resend.dev"
+)
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").rstrip("/")
 
 
@@ -318,20 +318,14 @@ def migrate_password_reset():
 # Send password reset email securely
 def send_password_reset_email(recipient, reset_url):
 
-    if not all([
-        SMTP_HOST,
-        SMTP_USERNAME,
-        SMTP_PASSWORD,
-        SMTP_FROM_EMAIL
-    ]):
-        raise RuntimeError("SMTP configuration is incomplete.")
+    if not RESEND_API_KEY:
+        raise RuntimeError("Resend API key is not configured.")
 
-    message = EmailMessage()
-    message["Subject"] = "College Notes - Password Reset"
-    message["From"] = SMTP_FROM_EMAIL
-    message["To"] = recipient
-
-    message.set_content(f"""
+    payload = {
+        "from": RESEND_FROM_EMAIL,
+        "to": [recipient],
+        "subject": "College Notes - Password Reset",
+        "text": f"""
 Hello,
 
 We received a request to reset your College Notes password.
@@ -345,21 +339,20 @@ This link expires in 20 minutes and can only be used once.
 If you did not request this, you can ignore this email.
 
 College Notes Team
-""")
+"""
+    }
 
-    context = ssl.create_default_context()
+    response = requests.post(
+        "https://api.resend.com/emails",
+        headers={
+            "Authorization": f"Bearer {RESEND_API_KEY}",
+            "Content-Type": "application/json"
+        },
+        json=payload,
+        timeout=20
+    )
 
-    with smtplib.SMTP(
-        SMTP_HOST,
-        SMTP_PORT,
-        timeout=15
-    ) as server:
-
-        server.ehlo()
-        server.starttls(context=context)
-        server.ehlo()
-        server.login(SMTP_USERNAME, SMTP_PASSWORD)
-        server.send_message(message)
+    response.raise_for_status()
 
 
 # User model
