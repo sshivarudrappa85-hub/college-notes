@@ -552,16 +552,24 @@ def forgot_password():
                         reset_url
                     )
                 except Exception as exc:
-                    smtp_code = getattr(exc, "smtp_code", None)
                     error_type = type(exc).__name__
-                    error_number = getattr(exc, "errno", None)
+                    response = getattr(exc, "response", None)
+                    http_status = getattr(response, "status_code", None)
+
+                    api_error = None
+                    if response is not None:
+                        try:
+                            error_data = response.json()
+                            api_error = error_data.get("name")
+                        except (ValueError, AttributeError):
+                            api_error = "Unparseable API error"
 
                     app.logger.error(
                         "Password reset email delivery failed. "
-                        "Error type=%s, SMTP code=%s, errno=%s",
+                        "Error type=%s, HTTP status=%s, API error=%s",
                         error_type,
-                        smtp_code,
-                        error_number
+                        http_status,
+                        api_error
                     )
 
                     # Remove the unusable token if email delivery fails
