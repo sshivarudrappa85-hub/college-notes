@@ -1,5 +1,7 @@
 
 import os
+import base64
+import json
 import secrets
 import hashlib
 import smtplib
@@ -15,6 +17,10 @@ from io import BytesIO
 from urllib.parse import quote
 from pathlib import Path
 from dotenv import load_dotenv
+
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
+from googleapiclient.discovery import build
 
 from flask import (
     Flask, render_template, request, redirect,
@@ -73,11 +79,8 @@ SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 SUPABASE_BUCKET = "college-notes-files"
 
 # Password reset email configuration
-RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_FROM_EMAIL = os.getenv(
-    "RESEND_FROM_EMAIL",
-    "onboarding@resend.dev"
-)
+GMAIL_TOKEN_BASE64 = os.getenv("GMAIL_TOKEN_BASE64", "").strip()
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").rstrip("/")
 
 
@@ -315,18 +318,33 @@ def migrate_password_reset():
                 )
 
 
-# Send password reset email securely
+# Send password reset email securely using Gmail API
 def send_password_reset_email(recipient, reset_url):
 
-    if not RESEND_API_KEY:
-        raise RuntimeError("Resend API key is not configured.")
+    if not GMAIL_TOKEN_BASE64:
+        raise RuntimeError("Gmail API token is not configured.")
 
-    payload = {
-        "from": RESEND_FROM_EMAIL,
-        "to": [recipient],
-        "subject": "College Notes - Password Reset",
-        "text": f"""
-Hello,
+    try:
+        token_info = json.loads(
+            base64.b64decode(GMAIL_TOKEN_BASE64, validate=True).decode("utf-8")
+        )
+    except Exception as exc:
+        raise RuntimeError("Gmail API token configuration is invalid.") from exc
+
+    creds = Credentials.from_authorized_user_info(
+        token_info,
+        scopes=[GMAIL_SCOPE]
+    )
+
+    if creds.expired:
+        if not creds.refresh_token:
+            raise RuntimeError("Gmail refresh token is missing.")
+        creds.refresh(Request())
+
+    message = EmailMessage()
+    message["To"] = recipient
+    message["Subject"] = "College Notes - Password Reset"
+    message.set_content(f"""Hello,
 
 We received a request to reset your College Notes password.
 
@@ -339,20 +357,23 @@ This link expires in 20 minutes and can only be used once.
 If you did not request this, you can ignore this email.
 
 College Notes Team
-"""
-    }
+""")
 
-    response = requests.post(
-        "https://api.resend.com/emails",
-        headers={
-            "Authorization": f"Bearer {RESEND_API_KEY}",
-            "Content-Type": "application/json"
-        },
-        json=payload,
-        timeout=20
+    raw_message = base64.urlsafe_b64encode(
+        message.as_bytes()
+    ).decode("utf-8")
+
+    service = build(
+        "gmail",
+        "v1",
+        credentials=creds,
+        cache_discovery=False
     )
 
-    response.raise_for_status()
+    service.users().messages().send(
+        userId="me",
+        body={"raw": raw_message}
+    ).execute()
 
 
 # User model
