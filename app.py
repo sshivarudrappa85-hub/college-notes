@@ -558,9 +558,17 @@ def forgot_password():
                         user["email"],
                         reset_url
                     )
-                except Exception:
+                except Exception as exc:
+                    smtp_code = getattr(exc, "smtp_code", None)
+                    error_type = type(exc).__name__
+                    error_number = getattr(exc, "errno", None)
+
                     app.logger.error(
-                        "Password reset email delivery failed."
+                        "Password reset email delivery failed. "
+                        "Error type=%s, SMTP code=%s, errno=%s",
+                        error_type,
+                        smtp_code,
+                        error_number
                     )
 
                     # Remove the unusable token if email delivery fails
