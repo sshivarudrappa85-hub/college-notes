@@ -65,6 +65,9 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 # Flask configuration
 load_dotenv()
 app = Flask(__name__)
+@app.route("/robots.txt")
+def robots_txt():
+    return app.send_static_file("robots.txt")
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 
